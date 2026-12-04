@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createSectorSaveStorage } from "../persistence/createGameSaveStorage";
+const sectorStorage = {
+  getItem: async (key: string) => (await createSectorSaveStorage()).getItem(key),
+  setItem: async (key: string, value: string) => (await createSectorSaveStorage()).setItem(key, value)
+};
 import { TerrainSheetSprite } from "../components/TerrainSheetSprite";
 import { sectorBuildingAccent, sectorGroundCoord } from "../game/sectorPlayableTerrain";
 import { createSectorSaveQueue, loadSectorKingdom } from "../game/sectorPlayablePersistence";
@@ -49,18 +53,18 @@ export function SectorPlayableScreen({onExit}:{onExit:()=>void}) {
   const [saveWarning,setSaveWarning]=useState<string|null>(null);
   const [confirmReset,setConfirmReset]=useState(false);
   const [exiting,setExiting]=useState(false);
-  const saveQueue=useRef(createSectorSaveQueue(AsyncStorage)).current;
+  const saveQueue=useRef(createSectorSaveQueue(sectorStorage)).current;
   const [tool,setTool]=useState<SectorActionMode>("inspect");
   const [mapArea,setMapArea]=useState({width:0,height:0});
   const {width:screenWidth,height:screenHeight}=useWindowDimensions();
   const tight=screenWidth<380||screenHeight<740;
   useEffect(()=>{
     let alive=true;
-    void loadSectorKingdom(AsyncStorage).then(({kingdom,invalid})=>{
+    void loadSectorKingdom(sectorStorage).then(({kingdom,invalid})=>{
       if(!alive)return;
       setGame(kingdom);
       setSaveEnabled(!invalid);
-      if(invalid) setSaveWarning("Salvataggio settori illeggibile: la copia originale è preservata. Usa Ricomincia per iniziare un nuovo salvataggio.");
+      if(invalid) setSaveWarning("Salvataggio settori illeggibile o manomesso: la copia originale è preservata. Non verrà sovrascritta automaticamente.");
       setLoaded(true);
     });
     return ()=>{alive=false;};

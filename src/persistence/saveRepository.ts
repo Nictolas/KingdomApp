@@ -1,6 +1,9 @@
 import { deserializeSave, serializeSave } from "./saveSerializer.ts";
 import type { SaveEnvelopeV1 } from "./saveTypes.ts";
 import type { PersistentStorage } from "./storage.ts";
+import { SaveValidationError } from "./saveValidation.ts";
+import { EncryptedSaveError } from "./encryptedSaveStorage.ts";
+import { SaveCheckpointError } from "./checkpointedStorage.ts";
 
 export const SAVE_PRIMARY_KEY = "mykingdom.save.primary";
 export const SAVE_BACKUP_KEY = "mykingdom.save.backup";
@@ -88,13 +91,21 @@ export class SaveRepository {
     if (tempRaw == null) throw new Error("Scrittura temporanea non riuscita.");
     deserializeSave(tempRaw);
 
-    const oldPrimary = await this.storage.getItem(SAVE_PRIMARY_KEY);
-    if (oldPrimary != null) {
-      try {
-        deserializeSave(oldPrimary);
-        await this.storage.setItem(SAVE_BACKUP_KEY, oldPrimary);
-      } catch {
-        // Un primary corrotto non deve mai sostituire un backup valido.
+    let oldPrimary: string | null = null;
+    try {
+      oldPrimary = await this.storage.getItem(SAVE_PRIMARY_KEY);
+      if (oldPrimary !== null) deserializeSave(oldPrimary);
+    } catch (error) {
+      // Only a known integrity failure is recoverable; real I/O failures must abort.
+      if (!(error instanceof SaveValidationError || error instanceof EncryptedSaveError || error instanceof SaveCheckpointError)) throw error;
+      // Preserve the last valid backup when primary is corrupt or rolled back.
+      oldPrimary = null;
+    }
+    if (oldPrimary !== null) {
+      // Do not replace a good primary if preserving it as backup failed.
+      await this.storage.setItem(SAVE_BACKUP_KEY, oldPrimary);
+      if (await this.storage.getItem(SAVE_BACKUP_KEY) !== oldPrimary) {
+        throw new Error("Verifica del backup non riuscita.");
       }
     }
 

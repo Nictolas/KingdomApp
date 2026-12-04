@@ -1,0 +1,46 @@
+name: My Kingdom - encrypted mobile saves
+
+on:
+  pull_request:
+    paths:
+      - 'src/persistence/createGameSaveStorage.ts'
+      - 'src/persistence/encryptedSaveStorage.ts'
+      - 'tests/encrypted-save-storage.test.mjs'
+      - 'tests/save-checkpoint.test.mjs'
+      - 'tests/sector-economy-integrity.test.ts'
+      - 'src/game/sectorPlayableModel.ts'
+      - 'tests/save-fixture.mjs'
+      - 'tests/economy-save-integrity.test.mjs'
+      - 'src/multiplayer/tradeSaveIntegrity.ts'
+      - 'src/multiplayer/checkNativeTradeReadiness.ts'
+      - 'tests/trade-save-integrity.test.mjs'
+      - 'src/persistence/saveRepository.ts'
+      - 'src/persistence/saveValidation.ts'
+      - 'src/game/mercato.ts'
+      - 'src/game/avanzaMese.ts'
+      - 'src/persistence/checkpointedStorage.ts'
+      - 'src/context/GameContext.tsx'
+      - 'src/ui/SectorPlayableScreen.tsx'
+      - 'app.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/mobile-save-security.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  encrypted-save-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Targeted encrypted save tests
+        run: npx tsx --test tests/encrypted-save-storage.test.mjs tests/save-checkpoint.test.mjs tests/save-core.test.mjs tests/sector-playable-persistence.test.ts tests/sector-economy-integrity.test.ts tests/sector-playable.test.ts tests/economy-save-integrity.test.mjs tests/trade-save-integrity.test.mjs
