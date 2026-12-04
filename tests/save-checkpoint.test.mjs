@@ -40,3 +40,13 @@ test("missing protected checkpoint fails closed and independent slots stay separ
   map.delete("p"); await assert.rejects(() => storage.getItem("p"),SaveCheckpointError);
   assert.equal(await storage.getItem("b"),"two");
 });
+
+test("a detected rollback triggers review even if the damaged copy is subsequently repaired", async () => {
+  const {raw,anchors}=setup(); let reviews=0;
+  const storage=new CheckpointedStorage(raw,anchors,hash,async()=>{reviews++;});
+  await storage.initialize(["p"]); await storage.setItem("p","original"); await storage.setItem("p","new");
+  await raw.setItem("p","original"); await assert.rejects(()=>storage.getItem("p"),SaveCheckpointError);
+  assert.equal(reviews,1);
+  await storage.setItem("p","recovered"); assert.equal(await storage.getItem("p"),"recovered");
+  assert.equal(reviews,2);
+});

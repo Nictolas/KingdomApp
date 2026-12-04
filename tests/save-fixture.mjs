@@ -22,6 +22,8 @@ export function createSaveEnvelope() {
     paura: 0,
     felicità: 80,
     religione: "Ateo",
+    ministero: undefined,
+    reati: undefined,
     razza: "Umano",
     aspetto: {
       coloreCapelli: "#6b3f24",
@@ -72,6 +74,7 @@ export function createSaveEnvelope() {
         edifici: [edificio],
         risorse: [{ id: 2, nome: "Cibo", quantità: 100, unità: "razioni" }],
         inventarioGiocatore: [{ itemId: "mela", quantità: 10 }],
+        inventarioEmporioByEdificioId: {},
         inventarioMensaByEdificioId: { 1: [{ itemId: "mela", quantità: 3 }] },
         moneteGiocatore: 500,
         prezzoResidenze: { Dormitorio: 10 }

@@ -22,7 +22,8 @@ function parse(raw: string | null): Anchor {
 export class CheckpointedStorage implements PersistentStorage {
   private tail: Promise<unknown> = Promise.resolve();
   constructor(private readonly raw: PersistentStorage, private readonly anchors: AnchorStore,
-    private readonly digest: (value: string) => Promise<string>) {}
+    private readonly digest: (value: string) => Promise<string>,
+    private readonly reportAnomaly: () => Promise<void> = async () => {}) {}
   private run<T>(op: () => Promise<T>): Promise<T> {
     const next = this.tail.then(op);
     this.tail = next.catch(() => undefined);
@@ -43,10 +44,13 @@ export class CheckpointedStorage implements PersistentStorage {
   }
   getItem(slot: string): Promise<string | null> {
     return this.run(async () => {
-      const a = parse(await this.anchors.get(slot));
+      let a: Anchor;
+      try { a = parse(await this.anchors.get(slot)); }
+      catch (error) { await this.reportAnomaly(); throw error; }
       const raw = await this.raw.getItem(slot);
       const actual = await this.fingerprint(raw);
       if (actual !== a.current && (!Object.prototype.hasOwnProperty.call(a, "pending") || actual !== a.pending)) {
+        await this.reportAnomaly();
         throw new SaveCheckpointError();
       }
       if (Object.prototype.hasOwnProperty.call(a, "pending")) await this.anchors.put(slot, JSON.stringify({ current: actual }));
@@ -59,6 +63,9 @@ export class CheckpointedStorage implements PersistentStorage {
     return this.run(async () => {
       const a = parse(await this.anchors.get(slot));
       const actual = await this.fingerprint(await this.raw.getItem(slot));
+      if (actual !== a.current && (!Object.prototype.hasOwnProperty.call(a, "pending") || actual !== a.pending)) {
+        await this.reportAnomaly();
+      }
       // Preserve a previously committed pending value after an interrupted write.
       const current = Object.prototype.hasOwnProperty.call(a, "pending") && actual === a.pending ? actual : a.current;
       const pending = await this.fingerprint(value);

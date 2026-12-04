@@ -48,7 +48,7 @@ export function isPlayableKingdom(value: unknown): value is PlayableKingdom {
       typeof v.notice !== "string" || v.notice.length > 500 ||
       !v.sectors || typeof v.sectors !== "object") return false;
   const kinds = new Set(["castle", "house", "farm", "shop", "hut"]);
-  return SECTOR_IDS.every(id => {
+  const structural = SECTOR_IDS.every(id => {
     const sector = v.sectors?.[id];
     if (!sector || !Array.isArray(sector.buildings) || !Array.isArray(sector.residents) ||
         sector.buildings.length > PREVIEW_COLS * PREVIEW_ROWS ||
@@ -81,6 +81,58 @@ export function isPlayableKingdom(value: unknown): value is PlayableKingdom {
     }
     return true;
   });
+  return structural && hasPlausibleSectorEconomy(v as PlayableKingdom);
+}
+
+/** Necessary economic constraints derived from the existing deterministic rules.
+ * These are conservative upper bounds, not proof of legitimate play. */
+export function hasPlausibleSectorEconomy(state: PlayableKingdom): boolean {
+  const initial = generateSectorPreviewWorld();
+  const constructed = state.nextBuilding - 1;
+  const days = state.day - 1;
+  const builtIds = new Set<number>();
+  let shops = 0, farms = 0, huts = 0, residents = 0;
+  let goldSpent = 0, woodSpent = 0;
+  for (const id of SECTOR_IDS) {
+    const base = initial[id];
+    const sector = state.sectors[id];
+    const original = new Map(base.buildings.map(b => [b.id, b]));
+    const originalResidents = new Map(base.residents.map(p => [p.id, p]));
+    if (sector.residents.length !== base.residents.length) return false;
+    for (const p of sector.residents) if (originalResidents.get(p.id)?.name !== p.name) return false;
+    residents += base.residents.length;
+    for (const b of base.buildings) {
+      if (b.kind === "shop") shops++;
+      if (b.kind === "farm") farms++;
+      if (b.kind === "hut") huts++;
+    }
+    for (const b of sector.buildings) {
+      const existing = original.get(b.id);
+      if (existing) {
+        if (b.builtByPlayer || b.kind !== existing.kind || b.name !== existing.name ||
+            b.x !== existing.x || b.y !== existing.y || b.w !== existing.w || b.h !== existing.h) return false;
+        original.delete(b.id);
+        continue;
+      }
+      if (!b.builtByPlayer || !(b.kind === "house" || b.kind === "farm" || b.kind === "shop") ||
+          !/^new-[1-9][0-9]*$/.test(b.id)) return false;
+      const n = Number(b.id.slice(4)), cost = COSTS[b.kind];
+      if (!Number.isSafeInteger(n) || n > constructed || builtIds.has(n) || b.w !== cost.w || b.h !== cost.h ||
+          b.name !== cost.name + " " + n) return false;
+      builtIds.add(n);
+      goldSpent += cost.gold;
+      woodSpent += cost.wood;
+    }
+    if (original.size) return false;
+  }
+  const demolished = constructed - builtIds.size;
+  if (demolished < 0) return false;
+  // Every demolished building cost at least 3 gold and 4 wood, and returned 2 wood.
+  const maxExtraBuildings = Math.min(constructed, Math.floor(SECTOR_IDS.length * PREVIEW_ROWS * PREVIEW_COLS / 4));
+  const maxGold = 45 + 4 * (shops + maxExtraBuildings) * days - goldSpent - 3 * demolished;
+  const maxWood = 45 + 4 * huts * days - woodSpent - 2 * demolished;
+  const maxFood = 100 + Math.max(0, 8 * (farms + maxExtraBuildings) - Math.ceil(residents / 5)) * days;
+  return state.gold <= maxGold && state.wood <= maxWood && state.food <= maxFood;
 }
 
 export function sectorAtCell(sector: PlayableSector, x: number, y: number): PlayableBuilding | undefined {

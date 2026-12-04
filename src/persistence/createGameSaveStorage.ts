@@ -6,6 +6,17 @@ import { deserializeSave } from "./saveSerializer.ts";
 import type { PersistentStorage } from "./storage.ts";
 import { PLAYABLE_SAVE_KEY, isPlayableKingdom } from "../game/sectorPlayableModel";
 
+const ANOMALY = "mykingdom.save.integrity.review-required.v1";
+
+/** Future P2P callers must fail closed; this does not authorize or enable a trade. */
+export async function requiresSaveIntegrityReview(): Promise<boolean> {
+  if (Platform.OS !== "android" && Platform.OS !== "ios") return true;
+  try {
+    const SecureStore = await import("expo-secure-store");
+    return (await SecureStore.getItemAsync(ANOMALY)) !== null;
+  } catch { return true; }
+}
+
 const KEY = "mykingdom.local-save.aes256gcm.key.v1";
 const MAIN_MIGRATION = "mykingdom.local-save.aes256gcm.migration.done.v1";
 const SECTOR_MIGRATION = "mykingdom.sector-save.aes256gcm.migration.done.v1";
@@ -32,6 +43,7 @@ async function build(mode: "main" | "sector"): Promise<PersistentStorage> {
   if (Platform.OS !== "android" && Platform.OS !== "ios") return raw;
   const [Crypto, SecureStore] = await Promise.all([import("expo-crypto"), import("expo-secure-store")]);
   const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+  const reportAnomaly = async () => { await SecureStore.setItemAsync(ANOMALY, "yes", options); };
   const migration = mode === "main" ? MAIN_MIGRATION : SECTOR_MIGRATION;
   const anchorFlag = mode === "main" ? MAIN_ANCHOR : SECTOR_ANCHOR;
   const slots: readonly string[] = mode === "main" ? ENCRYPTED_SAVE_SLOTS : [PLAYABLE_SAVE_KEY];
@@ -43,6 +55,7 @@ async function build(mode: "main" | "sector"): Promise<PersistentStorage> {
     const existing = await Promise.all(allSlots.map(s => raw.getItem(s)));
     const markers = await Promise.all([MAIN_MIGRATION, SECTOR_MIGRATION, MAIN_ANCHOR, SECTOR_ANCHOR].map(s => SecureStore.getItemAsync(s)));
     if (markers.some(Boolean) || existing.some(v => v?.startsWith("mk:"))) {
+      await reportAnomaly();
       throw new Error("Chiave protetta perduta: non sovrascrivere il salvataggio.");
     }
     const key = await Crypto.AESEncryptionKey.generate(256);
@@ -71,7 +84,7 @@ async function build(mode: "main" | "sector"): Promise<PersistentStorage> {
   const checkpointed = new CheckpointedStorage(raw, {
     get: slot => SecureStore.getItemAsync(anchorKey(slot)),
     put: (slot, value) => SecureStore.setItemAsync(anchorKey(slot), value, options)
-  }, value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value));
+  }, value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value), reportAnomaly);
   if (!anchored) {
     await checkpointed.initialize(slots);
     await SecureStore.setItemAsync(anchorFlag, "yes", options);
@@ -113,6 +126,7 @@ async function build(mode: "main" | "sector"): Promise<PersistentStorage> {
       valid++;
     } catch { failed++; }
   }
+  if (failed) await reportAnomaly();
   if (failed && !valid) throw new Error("Salvataggio manomesso o illeggibile. Nessuna copia valida: dati preservati.");
   return storage;
 }
