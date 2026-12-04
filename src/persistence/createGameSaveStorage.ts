@@ -78,14 +78,29 @@ async function build(mode: "main" | "sector"): Promise<PersistentStorage> {
   }
   const storage = new EncryptedSaveStorage(checkpointed, cipher, slots);
   if (!migrated) {
-    // Preflight legacy values before encryption. Never silently adopt invalid data.
+    // Validate each copy independently so a damaged primary cannot hide a valid backup.
+    const candidates: Array<{slot: string; value: string}> = [];
+    let validLegacyOrEncrypted = 0, invalidLegacy = 0;
     for (const slot of slots) {
-      const value = await checkpointed.getItem(slot);
-      if (value === null || value.startsWith(ENCRYPTED_SAVE_PREFIX)) continue;
-      if (mode === "main") deserializeSave(value);
-      else if (!isPlayableKingdom(JSON.parse(value))) throw new Error("Salvataggio settori non valido.");
+      try {
+        const value = await checkpointed.getItem(slot);
+        if (value === null) continue;
+        const isEncrypted = value.startsWith(ENCRYPTED_SAVE_PREFIX);
+        const plain = isEncrypted ? await storage.getItem(slot) : value;
+        if (plain === null) throw new Error("Copia mancante");
+        if (mode === "main") deserializeSave(plain);
+        else if (!isPlayableKingdom(JSON.parse(plain))) throw new Error("Salvataggio settori non valido.");
+        validLegacyOrEncrypted++;
+        if (!isEncrypted) candidates.push({slot, value});
+      } catch { invalidLegacy++; }
     }
-    await storage.migrateLegacySaves();
+    if (invalidLegacy && !validLegacyOrEncrypted) {
+      throw new Error("Nessuna copia precedente valida. I dati originali sono preservati.");
+    }
+    for (const {slot, value} of candidates) {
+      await storage.setItem(slot, value);
+      if (await storage.getItem(slot) !== value) throw new Error("Verifica della migrazione non riuscita.");
+    }
     await SecureStore.setItemAsync(migration, "yes", options);
   }
   let valid = 0, failed = 0;

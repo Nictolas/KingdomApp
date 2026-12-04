@@ -12,7 +12,7 @@ function parse(raw: string | null): Anchor {
   if (raw === null) throw new SaveCheckpointError();
   const a = JSON.parse(raw) as Anchor;
   const valid = (v: unknown) => v === null || (typeof v === "string" && /^[a-f0-9]{64}$/.test(v));
-  if (!a || !valid(a.current) || (Object.hasOwn(a, "pending") && !valid(a.pending))) throw new SaveCheckpointError();
+  if (!a || !valid(a.current) || (Object.prototype.hasOwnProperty.call(a, "pending") && !valid(a.pending))) throw new SaveCheckpointError();
   return a;
 }
 
@@ -46,10 +46,10 @@ export class CheckpointedStorage implements PersistentStorage {
       const a = parse(await this.anchors.get(slot));
       const raw = await this.raw.getItem(slot);
       const actual = await this.fingerprint(raw);
-      if (actual !== a.current && (!Object.hasOwn(a, "pending") || actual !== a.pending)) {
+      if (actual !== a.current && (!Object.prototype.hasOwnProperty.call(a, "pending") || actual !== a.pending)) {
         throw new SaveCheckpointError();
       }
-      if (Object.hasOwn(a, "pending")) await this.anchors.put(slot, JSON.stringify({ current: actual }));
+      if (Object.prototype.hasOwnProperty.call(a, "pending")) await this.anchors.put(slot, JSON.stringify({ current: actual }));
       return raw;
     });
   }
@@ -60,7 +60,7 @@ export class CheckpointedStorage implements PersistentStorage {
       const a = parse(await this.anchors.get(slot));
       const actual = await this.fingerprint(await this.raw.getItem(slot));
       // Preserve a previously committed pending value after an interrupted write.
-      const current = Object.hasOwn(a, "pending") && actual === a.pending ? actual : a.current;
+      const current = Object.prototype.hasOwnProperty.call(a, "pending") && actual === a.pending ? actual : a.current;
       const pending = await this.fingerprint(value);
       await this.anchors.put(slot, JSON.stringify({ current, pending }));
       if (value === null) await this.raw.removeItem(slot);

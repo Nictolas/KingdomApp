@@ -64,7 +64,7 @@ export function SectorPlayableScreen({onExit}:{onExit:()=>void}) {
       if(!alive)return;
       setGame(kingdom);
       setSaveEnabled(!invalid);
-      if(invalid) setSaveWarning("Salvataggio settori illeggibile: la copia originale è preservata. Usa Ricomincia per iniziare un nuovo salvataggio.");
+      if(invalid) setSaveWarning("Salvataggio settori illeggibile o manomesso: la copia originale è preservata. Non verrà sovrascritta automaticamente.");
       setLoaded(true);
     });
     return ()=>{alive=false;};
