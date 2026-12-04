@@ -10,6 +10,11 @@ on:
       - 'tests/sector-economy-integrity.test.ts'
       - 'src/game/sectorPlayableModel.ts'
       - 'tests/save-fixture.mjs'
+      - 'tests/economy-save-integrity.test.mjs'
+      - 'src/persistence/saveRepository.ts'
+      - 'src/persistence/saveValidation.ts'
+      - 'src/game/mercato.ts'
+      - 'src/game/avanzaMese.ts'
       - 'src/persistence/checkpointedStorage.ts'
       - 'src/context/GameContext.tsx'
       - 'src/ui/SectorPlayableScreen.tsx'
@@ -35,4 +40,4 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Targeted encrypted save tests
-        run: npx tsx --test tests/encrypted-save-storage.test.mjs tests/save-checkpoint.test.mjs tests/save-core.test.mjs tests/sector-playable-persistence.test.ts tests/sector-economy-integrity.test.ts tests/sector-playable.test.ts
+        run: npx tsx --test tests/encrypted-save-storage.test.mjs tests/save-checkpoint.test.mjs tests/save-core.test.mjs tests/sector-playable-persistence.test.ts tests/sector-economy-integrity.test.ts tests/sector-playable.test.ts tests/economy-save-integrity.test.mjs

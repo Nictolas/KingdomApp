@@ -10,7 +10,8 @@ export class SaveCheckpointError extends Error {
 }
 function parse(raw: string | null): Anchor {
   if (raw === null) throw new SaveCheckpointError();
-  const a = JSON.parse(raw) as Anchor;
+  let a: Anchor;
+  try { a = JSON.parse(raw) as Anchor; } catch { throw new SaveCheckpointError(); }
   const valid = (v: unknown) => v === null || (typeof v === "string" && /^[a-f0-9]{64}$/.test(v));
   if (!a || !valid(a.current) || (Object.prototype.hasOwnProperty.call(a, "pending") && !valid(a.pending))) throw new SaveCheckpointError();
   return a;

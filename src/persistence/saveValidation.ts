@@ -2,6 +2,7 @@ import type { Abitante, Edificio, Reato, Risorsa } from "../types";
 import { SAVE_FORMAT, SAVE_SCHEMA_VERSION, type GameSaveV1, type SaveEnvelopeV1 } from "./saveTypes.ts";
 import { generaAspettoDaSeed } from "../game/personaggioAspetto";
 import { normalizeGameMode } from "../game/gameMode";
+import { importoOrdineValido } from "../game/mercato";
 
 export class SaveValidationError extends Error {
   constructor(message: string) {
@@ -88,8 +89,15 @@ function validateReferences(payload: Record<string, unknown>): void {
 
   const risorse = requireArray(colony.risorse, "payload.colony.risorse");
   const risorseIds = assertUniqueIds(risorse, "payload.colony.risorse");
-  requireArray(events.ordiniMercato, "payload.events.ordiniMercato").forEach((raw, index) => {
+  const ordini = requireArray(events.ordiniMercato, "payload.events.ordiniMercato");
+  assertUniqueIds(ordini, "payload.events.ordiniMercato");
+  ordini.forEach((raw, index) => {
     const ordine = requireRecord(raw, `ordiniMercato[${index}]`);
+    if (!importoOrdineValido(ordine.tipo, ordine.quantità, ordine.prezzoUnitario)) {
+      throw new SaveValidationError("Ordine di mercato non valido: quantità, prezzo o tipo.");
+    }
+    // Do not require pending orders to be fully funded at load: supplies can
+    // legitimately change before the monthly market settlement.
     const risorsaId = requireInteger(ordine.risorsaId, `ordiniMercato[${index}].risorsaId`);
     if (!risorseIds.has(risorsaId)) throw new SaveValidationError(`L'ordine ${index} usa una risorsa inesistente.`);
   });
@@ -124,6 +132,22 @@ function validateReferences(payload: Record<string, unknown>): void {
   });
 }
 
+/** Validate representation only; legacy negative quantities are still normalized.
+ * No maximum balance, no integer requirement, no assumption of how much has been spent. */
+function validateInventory(value: unknown, path: string): void {
+  requireArray(value, path).forEach((raw, index) => {
+    const row = requireRecord(raw, path + "[" + index + "]");
+    requireString(row.itemId, path + ".itemId");
+    requireFiniteNumber(row.quantità, path + ".quantità");
+  });
+}
+
+function validateInventoryMap(value: unknown, path: string): void {
+  for (const [id, inventory] of Object.entries(requireRecord(value, path))) {
+    validateInventory(inventory, path + "." + id);
+  }
+}
+
 function validateCoreValues(payload: Record<string, unknown>): void {
   const population = requireRecord(payload.population, "payload.population");
   requireInteger(population.nextId, "payload.population.nextId");
@@ -131,12 +155,18 @@ function validateCoreValues(payload: Record<string, unknown>): void {
 
   const colony = requireRecord(payload.colony, "payload.colony");
   requireFiniteNumber(colony.moneteGiocatore, "payload.colony.moneteGiocatore");
-  requireRecord(colony.inventarioMensaByEdificioId, "payload.colony.inventarioMensaByEdificioId");
+  validateInventoryMap(colony.inventarioMensaByEdificioId, "payload.colony.inventarioMensaByEdificioId");
   if (colony.inventarioEmporioByEdificioId != null) {
-    requireRecord(colony.inventarioEmporioByEdificioId, "payload.colony.inventarioEmporioByEdificioId");
+    validateInventoryMap(colony.inventarioEmporioByEdificioId, "payload.colony.inventarioEmporioByEdificioId");
   }
   requireRecord(colony.prezzoResidenze, "payload.colony.prezzoResidenze");
-  requireArray(colony.inventarioGiocatore, "payload.colony.inventarioGiocatore");
+  validateInventory(colony.inventarioGiocatore, "payload.colony.inventarioGiocatore");
+  for (const key of ["abitanti", "abitantiProposti"] as const) {
+    requireArray(population[key], "payload.population." + key).forEach((raw, i) => {
+      const row = requireRecord(raw, key + "[" + i + "]");
+      if (row.inventario != null) validateInventory(row.inventario, key + "[" + i + "].inventario");
+    });
+  }
   requireArray(colony.risorse, "payload.colony.risorse").forEach((raw, index) => {
     requireFiniteNumber(requireRecord(raw, `risorse[${index}]`).quantità, `risorse[${index}].quantità`);
   });

@@ -1,3 +1,4 @@
+import { importoOrdineValido } from "./mercato";
 import type { Abitante, Risorsa, Edificio, OrdineMercato, EventoInCorso } from "../types";
 import { EVENTI_CATALOGO } from "./eventi/index";
 import { getConsumoCibo, getConsumoAcqua, getProduzioneCiboPerAbitante } from "./ciboConsumo";
@@ -787,7 +788,7 @@ export function runAvanzaMese(input: AvanzaMeseInput): AvanzaMeseOutput {
   // Applica ordini mercato (acquisti/vendite) — pagati dal Tesoro
   let risorseDopoOrdini = risorseEv.map((r) => ({ ...r })).filter((r) => r.nome !== "Crediti");
   ordiniMercato.forEach((ordine) => {
-    if (ordine.quantità <= 0 || ordine.prezzoUnitario <= 0) return;
+    if (!importoOrdineValido(ordine.tipo, ordine.quantità, ordine.prezzoUnitario)) return;
     const costo = ordine.quantità * ordine.prezzoUnitario;
     const risorsa = risorseDopoOrdini.find((r) => r.id === ordine.risorsaId);
     if (!risorsa) return;

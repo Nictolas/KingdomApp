@@ -28,6 +28,10 @@ export async function hasProtectedSave(storage: PersistentStorage): Promise<bool
   return false;
 }
 
+export class EncryptedSaveError extends Error {
+  constructor(message: string) { super(message); this.name = "EncryptedSaveError"; }
+}
+
 export class EncryptedSaveStorage implements PersistentStorage {
   constructor(private readonly raw: PersistentStorage, private readonly cipher: SaveCipher,
     private readonly slots: readonly string[] = ENCRYPTED_SAVE_SLOTS) {}
@@ -36,14 +40,15 @@ export class EncryptedSaveStorage implements PersistentStorage {
     const raw = await this.raw.getItem(slot);
     if (raw === null) return null;
     if (raw.startsWith(ENCRYPTED_SAVE_PREFIX)) {
-      return this.cipher.decrypt(slot, raw.slice(ENCRYPTED_SAVE_PREFIX.length));
+      try { return await this.cipher.decrypt(slot, raw.slice(ENCRYPTED_SAVE_PREFIX.length)); }
+      catch { throw new EncryptedSaveError("Salvataggio cifrato illeggibile o manomesso."); }
     }
     if (raw.startsWith("mk:")) {
-      throw new Error("Versione del formato cifrato non supportata.");
+      throw new EncryptedSaveError("Versione del formato cifrato non supportata.");
     }
     // A plaintext value is never an acceptable loaded save after migration.
     // Legacy values are handled only by migrateLegacySaves(), before gameplay.
-    throw new Error("Salvataggio non cifrato rilevato dopo la migrazione.");
+    throw new EncryptedSaveError("Salvataggio non cifrato rilevato dopo la migrazione.");
   }
 
   async setItem(slot: string, plaintext: string): Promise<void> {

@@ -1,5 +1,13 @@
 import type { OrdineMercato, Risorsa } from "../types";
 
+/** Reject invalid inputs, not unusual wealth or legitimate fractional quantities. */
+export function importoOrdineValido(tipo: unknown, quantità: unknown, prezzoUnitario: unknown): boolean {
+  return (tipo === "compra" || tipo === "vendi") &&
+    typeof quantità === "number" && Number.isFinite(quantità) && quantità > 0 &&
+    typeof prezzoUnitario === "number" && Number.isFinite(prezzoUnitario) && prezzoUnitario > 0 &&
+    Number.isFinite(quantità * prezzoUnitario) && quantità * prezzoUnitario > 0;
+}
+
 export type AggiungiOrdineMercatoInput = {
   tipo: "compra" | "vendi";
   risorsaId: number;
@@ -25,7 +33,7 @@ export function aggiungiOrdineMercatoPuro({
   risorse,
   moneteGiocatore
 }: AggiungiOrdineMercatoInput): AggiungiOrdineMercatoResult {
-  if (quantità <= 0 || prezzoUnitario <= 0) {
+  if (!importoOrdineValido(tipo, quantità, prezzoUnitario)) {
     return { success: false };
   }
 
@@ -68,6 +76,7 @@ export function calcolaDeltaOrdiniMercatoPuro(
   const delta: Record<string, number> = {};
 
   ordiniMercato.forEach((ordine) => {
+    if (!importoOrdineValido(ordine.tipo, ordine.quantità, ordine.prezzoUnitario)) return;
     const risorsa = risorse.find((r) => r.id === ordine.risorsaId);
     if (!risorsa || risorsa.nome === "Crediti") return;
     const nomeRisorsa = risorsa.nome;
@@ -85,6 +94,7 @@ export function calcolaDeltaOrdiniMercatoPuro(
 export function calcolaDeltaTesoroOrdiniMercato(ordiniMercato: OrdineMercato[]): number {
   let delta = 0;
   for (const ordine of ordiniMercato) {
+    if (!importoOrdineValido(ordine.tipo, ordine.quantità, ordine.prezzoUnitario)) continue;
     const importo = ordine.quantità * ordine.prezzoUnitario;
     if (ordine.tipo === "compra") delta -= importo;
     else delta += importo;

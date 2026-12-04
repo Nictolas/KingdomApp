@@ -156,3 +156,30 @@ test("salvataggi: backup cifrato recupera primary manomesso", async () => {
   assert.equal(restored.source, "backup");
   assert.equal(restored.save.metadata.updatedAt, first.metadata.updatedAt);
 });
+
+test("recovered encrypted backup can be saved again without replacing the backup with damaged bytes", async () => {
+  const raw = new MemoryPersistentStorage();
+  const storage = new EncryptedSaveStorage(raw, nodeGcmCipher());
+  const repo = new SaveRepository(storage);
+  await repo.save(createSaveEnvelope());
+  const second = createSaveEnvelope(); second.payload.colony.moneteGiocatore = 42;
+  await repo.save(second);
+  const backup = await raw.getItem(ENCRYPTED_SAVE_SLOTS[1]);
+  await raw.setItem(ENCRYPTED_SAVE_SLOTS[0], "invalid");
+  const restored = await repo.loadBestAvailable();
+  assert.equal(restored.source,"backup");
+  restored.save.payload.colony.moneteGiocatore = 300;
+  await repo.save(restored.save);
+  assert.equal((await repo.loadPrimary()).payload.colony.moneteGiocatore,300);
+  assert.equal(await raw.getItem(ENCRYPTED_SAVE_SLOTS[1]),backup);
+});
+test("backup I/O failure does not overwrite good primary", async () => {
+  const raw = new MemoryPersistentStorage();
+  const storage = new EncryptedSaveStorage(raw, nodeGcmCipher());
+  const repo = new SaveRepository(storage);
+  await repo.save(createSaveEnvelope());
+  const primary = await raw.getItem(ENCRYPTED_SAVE_SLOTS[0]);
+  raw.failSetFor.add(ENCRYPTED_SAVE_SLOTS[1]);
+  await assert.rejects(() => repo.save(createSaveEnvelope()), /Errore simulato/);
+  assert.equal(await raw.getItem(ENCRYPTED_SAVE_SLOTS[0]),primary);
+});

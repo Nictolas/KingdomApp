@@ -50,3 +50,19 @@ test("a detected rollback triggers review even if the damaged copy is subsequent
   await storage.setItem("p","recovered"); assert.equal(await storage.getItem("p"),"recovered");
   assert.equal(reviews,2);
 });
+
+test("a rollback-damaged primary is recoverable using its protected backup", async () => {
+  const {raw,storage}=setup();
+  const {SaveRepository,SAVE_PRIMARY_KEY,SAVE_BACKUP_KEY,SAVE_TEMP_KEY}=await import("../src/persistence/saveRepository.ts");
+  const {createSaveEnvelope}=await import("./save-fixture.mjs");
+  await storage.initialize([SAVE_PRIMARY_KEY,SAVE_BACKUP_KEY,SAVE_TEMP_KEY]);
+  const repo=new SaveRepository(storage);
+  const first=createSaveEnvelope(); await repo.save(first);
+  const old=await raw.getItem(SAVE_PRIMARY_KEY);
+  const second=createSaveEnvelope(); second.payload.colony.moneteGiocatore=200;
+  await repo.save(second);
+  await raw.setItem(SAVE_PRIMARY_KEY,old);
+  const recovered=await repo.loadBestAvailable(); assert.equal(recovered.source,"backup");
+  recovered.save.payload.colony.moneteGiocatore=100; await repo.save(recovered.save);
+  assert.equal((await repo.loadPrimary()).payload.colony.moneteGiocatore,100);
+});
