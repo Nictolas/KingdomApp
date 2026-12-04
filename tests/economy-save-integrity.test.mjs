@@ -4,7 +4,8 @@ import {createSaveEnvelope} from "./save-fixture.mjs";
 import {deserializeSave,serializeSave} from "../src/persistence/saveSerializer.ts";
 import {SaveValidationError} from "../src/persistence/saveValidation.ts";
 import {aggiungiOrdineMercatoPuro,calcolaDeltaOrdiniMercatoPuro,calcolaDeltaTesoroOrdiniMercato} from "../src/game/mercato.ts";
-import {trasferisciCiboTraInventari,normalizzaInventarioGiocatore,normalizzaInventarioMensa} from "../src/game/inventario.ts";
+import * as inventoryModule from "../src/game/inventario.ts";
+const {trasferisciCiboTraInventari,normalizzaInventarioGiocatore,normalizzaInventarioMensa} = inventoryModule.default ?? inventoryModule;
 import {applicaZeccaGiornaliera,MONETE_PER_UNITA_METALLO} from "../src/game/zeccaProduzione.ts";
 
 test("both game modes accept wealthy, depleted, fractional and currently unfunded pending orders",()=>{
