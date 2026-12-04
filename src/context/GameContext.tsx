@@ -19,7 +19,7 @@ import type { GamePhase } from "../game/gamePhase";
 import type { GameMode } from "../game/gameMode";
 import type { ModalitaRe, FaseDisordine } from "../game/reModalita";
 import { getMappaSessione, subscribeMappaSessione } from "../game/mappaSessione";
-import { createAsyncStoragePersistentStorage } from "../persistence/asyncStorageAdapter";
+import { createGameSaveStorage } from "../persistence/createGameSaveStorage";
 import { gameSaveV1ToGameState, gameStateToGameSaveV1 } from "../persistence/gameStateMapping";
 import { SaveRepository, type LoadSaveResult } from "../persistence/saveRepository";
 import { SAVE_FORMAT, SAVE_SCHEMA_VERSION, type SaveEnvelopeV1 } from "../persistence/saveTypes";
@@ -402,11 +402,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     void (async () => {
       try {
-        const storage = await createAsyncStoragePersistentStorage();
+        const storage = await createGameSaveStorage();
         const repository = new SaveRepository(storage);
-        repositoryRef.current = repository;
         const result = await repository.loadBestAvailable();
         if (cancelled) return;
+        repositoryRef.current = repository;
         pendingLoadRef.current = result;
 
         // Precarica gli sprite LPC del Re e del Consigliere prima della schermata iniziale.
@@ -426,9 +426,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
         } else {
           setStartup("choice");
         }
-      } catch {
+      } catch (error) {
         if (cancelled) return;
-        setStartupError("Salvataggio non disponibile. La partita può continuare senza persistenza.");
+        repositoryRef.current = null;
+        setStartupError(error instanceof Error ? error.message + " La partita può continuare senza persistenza." : "Salvataggio non disponibile. La partita può continuare senza persistenza.");
         setSaveStatus("error");
         pendingLoadRef.current = { source: "none", save: null };
         setStartup("mode-choice");

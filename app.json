@@ -34,7 +34,8 @@
           "image": "./assets/splash.png",
           "imageWidth": 220
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "icon": "./assets/icon.png"
   }
